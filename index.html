@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Job Arena - Online AI Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gun/gun.js"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background: #020617; color: #f8fafc; min-height: 100vh; overflow-x: hidden; }
+        .title-font { font-family: 'Space Grotesk', sans-serif; }
+        .glass-panel { background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 24px; }
+        .job-card { animation: bounceIn 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55) forwards; }
+        @keyframes bounceIn { from { opacity: 0; transform: scale(0.8) translateY(20px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+        .online-dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 10px #22c55e; }
+        .ai-glow { box-shadow: 0 0 15px rgba(168, 85, 247, 0.4); border: 1px solid rgba(168, 85, 247, 0.5); }
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
+        .loading-spinner { border: 3px solid rgba(255,255,255,0.1); border-top: 3px solid #a855f7; border-radius: 50%; width: 20px; height: 20px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="p-4 flex flex-col items-center">
+
+    <div id="app" class="w-full max-w-5xl">
+        <!-- Login Screen -->
+        <div id="login-screen" class="glass-panel p-8 md:p-12 mt-10 shadow-2xl relative text-center">
+            <div class="inline-block px-4 py-1 rounded-full bg-purple-500/10 text-purple-400 text-xs font-bold mb-4 border border-purple-500/20">
+                ✨ AI MODERATION & REAL-TIME MULTIPLAYER
+            </div>
+            <h1 class="text-5xl md:text-7xl font-black title-font mb-4 bg-gradient-to-r from-purple-400 via-blue-500 to-cyan-600 bg-clip-text text-transparent italic">
+                JOB ARENA AI
+            </h1>
+            <p class="text-slate-400 mb-8 max-w-lg mx-auto italic">Thử thách liệt kê 2000+ nghề nghiệp Việt Nam. Trọng tài AI sẽ giám sát mọi câu trả lời của bạn!</p>
+            
+            <div class="max-w-md mx-auto space-y-4">
+                <input id="player-name" type="text" placeholder="Biệt danh của bạn..." 
+                    class="w-full bg-slate-900/50 border-2 border-slate-700 p-5 rounded-2xl focus:border-purple-500 text-white text-xl text-center outline-none transition-all">
+                <button onclick="joinNetwork()" class="w-full bg-purple-600 hover:bg-purple-500 p-5 rounded-2xl font-black text-xl transition-all shadow-lg shadow-purple-900/20">
+                    VÀO SẢNH CHỜ
+                </button>
+            </div>
+        </div>
+
+        <!-- Lobby Screen -->
+        <div id="lobby-screen" class="hidden glass-panel p-8 mt-10">
+            <div class="flex justify-between items-center mb-8">
+                <h2 class="text-3xl font-bold title-font">Đang chờ đối thủ...</h2>
+                <div id="peer-count" class="bg-slate-800 px-4 py-2 rounded-xl text-sm font-mono text-purple-400 italic">Tìm thấy 0 đồng đội</div>
+            </div>
+            <div id="players-list" class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-10"></div>
+            <div class="text-center border-t border-white/5 pt-8">
+                <button onclick="startGame()" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-12 py-4 rounded-xl font-black text-xl shadow-xl transition-all">
+                    BẮT ĐẦU TRẬN ĐẤU
+                </button>
+            </div>
+        </div>
+
+        <!-- Game Screen -->
+        <div id="game-screen" class="hidden grid grid-cols-1 lg:grid-cols-4 gap-6 mt-4">
+            <div class="lg:col-span-1 space-y-4">
+                <div class="glass-panel p-6 border-purple-500/30 border-2">
+                    <div class="text-slate-400 text-xs uppercase mb-1">Thời gian</div>
+                    <div id="game-timer" class="text-5xl font-black title-font text-purple-400">01:30</div>
+                </div>
+                <div class="glass-panel p-6">
+                    <h3 class="font-bold mb-4 text-slate-300 flex items-center">
+                        <span class="online-dot mr-2"></span> BXH ONLINE
+                    </h3>
+                    <div id="leaderboard" class="space-y-3 text-sm"></div>
+                </div>
+            </div>
+
+            <div class="lg:col-span-3 flex flex-col h-[75vh]">
+                <div class="glass-panel flex-1 flex flex-col p-6 overflow-hidden">
+                    <div id="jobs-feed" class="flex-1 overflow-y-auto custom-scrollbar space-y-4 pr-2 flex flex-col-reverse">
+                        <div class="text-center opacity-30 py-10">Hãy là người đầu tiên kể tên một nghề nghiệp!</div>
+                    </div>
+
+                    <div class="mt-6">
+                        <div id="validation-status" class="h-6 mb-2 text-xs font-bold text-purple-400 flex items-center gap-2"></div>
+                        <div class="relative">
+                            <input id="job-input" type="text" placeholder="Nhập nghề nghiệp (VD: Kỹ sư AI, Bán bánh mì...)" 
+                                class="w-full bg-slate-950 border-2 border-slate-800 p-5 rounded-2xl pr-32 focus:border-purple-500 outline-none text-white text-lg">
+                            <button id="send-btn" onclick="sendJob()" class="absolute right-2 top-2 bottom-2 bg-purple-600 hover:bg-purple-500 text-white px-8 rounded-xl font-black transition-all">
+                                GỬI
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const gun = Gun(['https://gun-manhattan.herokuapp.com/gun']);
+        const gameState = gun.get('job-arena-v2-global');
+
+        // Extended Local Database (Core Common Jobs)
+        const CORE_JOBS = [
+            "Bác sĩ", "Kỹ sư", "Giáo viên", "Lập trình viên", "Kiến trúc sư", "Luật sư", "Đầu bếp", "Tài xế", "Phi công", "Y tá", "Dược sĩ", "Nông dân", "Ngư dân", "Họa sĩ", "Ca sĩ", "Diễn viên", "Cảnh sát", "Thợ mộc", "Thợ điện", "Nhà báo", "Kế toán", "Ngân hàng", "Môi giới", "Phi hành gia", "Thợ xăm", "Người mẫu", "Vũ công", "Nhạc sĩ", "Đạo diễn", "Lao công", "Bảo vệ", "Thợ máy", "Phi công", "Tiếp viên", "Thủ kho", "Giao hàng", "Bồi bàn", "Pha chế", "Gia sư", "Giảng viên", "Nhà văn", "Biên tập", "Quay phim", "Trang điểm", "Lễ tân", "Hướng dẫn viên", "Thợ may", "Thợ thêu", "Kiểm toán", "Tuyển dụng", "Marketing", "SEO", "YouTuber", "Streamer", "TikToker", "Lính cứu hỏa", "Thẩm phán", "Thợ hàn", "Thợ khóa", "Thợ sửa ống nước", "Kinh doanh online", "Chăm sóc khách hàng", "Nhân sự", "Kỹ thuật viên", "Nha sĩ", "Bác sĩ thú y", "Bán hàng", "Thợ hồ", "Thợ sơn", "Công nhân", "Chủ tiệm", "Tiểu thương", "Grab", "Shipper", "Thợ uốn tóc", "Thợ nail", "Phục vụ", "Bảo mẫu", "Giúp việc", "Tạp vụ", "Thủ quỹ", "Chủ tịch", "Giám đốc", "Trưởng phòng", "Thư ký", "Cố vấn", "Phân tích viên", "Kỹ sư AI", "Prompt Engineer", "Thiết kế UI/UX"
+        ];
+
+        let myPlayerId = 'p-' + Math.random().toString(36).substr(2, 9);
+        let myName = '';
+        let isStarted = false;
+        let localUsedJobs = new Set();
+        let playersData = {};
+
+        function joinNetwork() {
+            myName = document.getElementById('player-name').value.trim();
+            if (!myName) return showMsg("Vui lòng nhập tên!", "error");
+
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('lobby-screen').classList.remove('hidden');
+
+            gameState.get('players').get(myPlayerId).put({ name: myName, score: 0 });
+
+            gameState.get('players').map().on((data, id) => {
+                if (data) {
+                    playersData[id] = data;
+                    renderLobby();
+                    renderLeaderboard();
+                }
+            });
+
+            gameState.get('jobs').map().on((data, id) => {
+                if (data && !localUsedJobs.has(data.word.toLowerCase())) {
+                    localUsedJobs.add(data.word.toLowerCase());
+                    addJobToUI(data.playerName, data.word, data.playerId === myPlayerId);
+                    if (data.playerId !== myPlayerId) {
+                        // Play a small sound or effect if needed
+                    }
+                }
+            });
+        }
+
+        function renderLobby() {
+            const list = document.getElementById('players-list');
+            const playerIds = Object.keys(playersData);
+            document.getElementById('peer-count').innerText = `Tìm thấy ${playerIds.length} người chơi`;
+            
+            list.innerHTML = playerIds.map(id => `
+                <div class="glass-panel p-4 text-center border-white/5">
+                    <div class="w-12 h-12 bg-purple-600 rounded-full mx-auto mb-2 flex items-center justify-center font-bold">
+                        ${playersData[id].name.charAt(0).toUpperCase()}
+                    </div>
+                    <div class="text-sm font-bold truncate">${playersData[id].name}</div>
+                </div>
+            `).join('');
+        }
+
+        function startGame() {
+            document.getElementById('lobby-screen').classList.add('hidden');
+            document.getElementById('game-screen').classList.remove('hidden');
+            isStarted = true;
+            
+            let timeLeft = 90;
+            const timerDiv = document.getElementById('game-timer');
+            const interval = setInterval(() => {
+                timeLeft--;
+                const mins = Math.floor(timeLeft / 60);
+                const secs = timeLeft % 60;
+                timerDiv.innerText = `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+                if (timeLeft <= 10) timerDiv.classList.add('text-red-500', 'animate-pulse');
+                if (timeLeft <= 0) {
+                    clearInterval(interval);
+                    endGame();
+                }
+            }, 1000);
+
+            document.getElementById('job-input').addEventListener('keypress', e => {
+                if (e.key === 'Enter') sendJob();
+            });
+        }
+
+        async function validateWithAI(word) {
+            const statusDiv = document.getElementById('validation-status');
+            statusDiv.innerHTML = `<div class="loading-spinner"></div> AI Trọng Tài đang kiểm tra: "${word}"...`;
+            
+            const systemPrompt = "Bạn là chuyên gia về thị trường lao động Việt Nam. Nhiệm vụ của bạn là xác định xem một cụm từ có phải là một nghề nghiệp, công việc hoặc chức danh phổ biến/hợp pháp tại Việt Nam hay không. Chỉ trả lời JSON: { \"isValid\": boolean, \"reason\": \"string\" }.";
+            const userQuery = `"${word}" có phải là một nghề nghiệp không?`;
+            
+            try {
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: userQuery }] }],
+                        systemInstruction: { parts: [{ text: systemPrompt }] },
+                        generationConfig: { responseMimeType: "application/json" }
+                    })
+                });
+                
+                const result = await response.json();
+                const aiResponse = JSON.parse(result.candidates[0].content.parts[0].text);
+                statusDiv.innerHTML = "";
+                return aiResponse.isValid;
+            } catch (error) {
+                console.error("AI Validation Error", error);
+                statusDiv.innerHTML = "";
+                // Fallback: Nếu AI lỗi, kiểm tra sơ bộ bằng regex đơn giản hoặc cho qua nếu từ có ý nghĩa
+                return word.length > 2; 
+            }
+        }
+
+        async function sendJob() {
+            const input = document.getElementById('job-input');
+            const sendBtn = document.getElementById('send-btn');
+            const word = input.value.trim();
+            const lowerWord = word.toLowerCase();
+
+            if (!word || !isStarted) return;
+            if (localUsedJobs.has(lowerWord)) return showMsg("Nghề này đã được nhắc đến!", "error");
+
+            input.disabled = true;
+            sendBtn.disabled = true;
+
+            // Check core DB first, if not there, use AI
+            let isValid = CORE_JOBS.some(j => j.toLowerCase() === lowerWord);
+            
+            if (!isValid) {
+                isValid = await validateWithAI(word);
+            }
+
+            if (isValid) {
+                gameState.get('jobs').set({
+                    word: word,
+                    playerName: myName,
+                    playerId: myPlayerId,
+                    timestamp: Date.now()
+                });
+
+                const newScore = (playersData[myPlayerId]?.score || 0) + 10;
+                gameState.get('players').get(myPlayerId).put({ score: newScore });
+                confetti({ particleCount: 50, spread: 70, origin: { y: 0.8 }, colors: ['#a855f7', '#3b82f6'] });
+            } else {
+                showMsg(`"${word}" không được AI công nhận là nghề nghiệp!`, "error");
+            }
+
+            input.value = "";
+            input.disabled = false;
+            sendBtn.disabled = false;
+            input.focus();
+        }
+
+        function addJobToUI(senderName, word, isMe) {
+            const feed = document.getElementById('jobs-feed');
+            const div = document.createElement('div');
+            div.className = `job-card flex ${isMe ? 'justify-end' : 'justify-start'}`;
+            div.innerHTML = `
+                <div class="${isMe ? 'bg-purple-600' : 'bg-slate-800'} p-4 px-6 rounded-2xl max-w-[85%] shadow-xl border border-white/5">
+                    <div class="text-[10px] opacity-60 uppercase font-black tracking-widest mb-1">${senderName}</div>
+                    <div class="text-lg font-bold">${word}</div>
+                </div>
+            `;
+            feed.prepend(div);
+        }
+
+        function renderLeaderboard() {
+            const board = document.getElementById('leaderboard');
+            const sorted = Object.values(playersData).sort((a, b) => b.score - a.score);
+            board.innerHTML = sorted.map((p, i) => `
+                <div class="flex justify-between items-center bg-white/5 p-3 rounded-xl border border-white/5 ${p.name === myName ? 'ai-glow' : ''}">
+                    <span class="font-bold text-slate-400">#${i+1} ${p.name}</span>
+                    <span class="font-black text-purple-400">${p.score}</span>
+                </div>
+            `).join('');
+        }
+
+        function showMsg(txt, type) {
+            const div = document.createElement('div');
+            div.className = `fixed top-10 ${type === 'error' ? 'bg-red-500' : 'bg-purple-600'} text-white px-8 py-4 rounded-2xl font-bold shadow-2xl z-50 animate-bounce`;
+            div.innerText = txt;
+            document.body.appendChild(div);
+            setTimeout(() => div.remove(), 3000);
+        }
+
+        function endGame() {
+            isStarted = false;
+            const sorted = Object.values(playersData).sort((a, b) => b.score - a.score);
+            const winner = sorted[0];
+            
+            const overlay = document.createElement('div');
+            overlay.className = "fixed inset-0 bg-slate-950/90 backdrop-blur-md flex items-center justify-center z-[100] p-6";
+            overlay.innerHTML = `
+                <div class="glass-panel p-10 max-w-md w-full text-center border-purple-500 border-2">
+                    <h2 class="text-4xl font-black title-font mb-4 text-white">HẾT GIỜ!</h2>
+                    <div class="text-2xl font-bold text-purple-400 mb-6">🏆 QUÁN QUÂN: ${winner.name}</div>
+                    <div class="text-slate-400 mb-8 italic">Số điểm đạt được: ${winner.score}</div>
+                    <button onclick="location.reload()" class="w-full bg-purple-600 p-4 rounded-xl font-bold">CHƠI LẠI TRẬN MỚI</button>
+                </div>
+            `;
+            document.body.appendChild(overlay);
+            confetti({ particleCount: 300, spread: 100, origin: { y: 0.6 } });
+        }
+    </script>
+</body>
+</html>
